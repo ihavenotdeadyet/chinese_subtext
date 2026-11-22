@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>chinese_subtext 后端调试台</title>
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;margin:0;background:#f5f6f8;color:#1f2328}
+.wrap{max-width:1100px;margin:0 auto;padding:20px}
+h1{font-size:22px}
+h2{font-size:16px;border-left:4px solid #0969da;padding-left:8px;margin:26px 0 10px}
+.card{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+input,select,textarea{box-sizing:border-box;width:100%;padding:7px 9px;border:1px solid #d0d7de;border-radius:6px;margin:3px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{background:#0969da;color:#fff;border:0;border-radius:6px;padding:8px 16px;cursor:pointer;font-size:14px}
+button.ghost{background:#fff;color:#0969da;border:1px solid #0969da}
+button:disabled{background:#9ab6d8;cursor:not-allowed}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;margin-left:6px}
+.ok{background:#dafbe1;color:#1a7f37}.no{background:#ffebe9;color:#cf222e}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid #d8dee4;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f6f8fa;position:sticky;top:0}
+tr.crow{cursor:pointer}
+tr.crow:hover{background:#f6f8fa}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;word-break:break-all}
+.dim{color:#656d76;font-size:12px}
+.err{color:#cf222e;background:#fff5f5;border:1px solid #ffcecb;padding:8px;border-radius:6px;white-space:pre-wrap}
+.msg{color:#1a7f37;background:#f0fff4;border:1px solid #bfe6c9;padding:8px;border-radius:6px;white-space:pre-wrap}
+field-label{font-size:12px;color:#656d76;display:block;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>chinese_subtext 后端调试台 <span class="dim">v0.1.0</span></h1>
+<div id="llmbox" class="card"></div>
+
+<h2>① 潜台词解码</h2>
+<div class="card">
+  <div class="row">
+    <textarea id="dq" rows="2" placeholder="输入一句中文，例如：行吧 / 好啊 / 我怎么行 / 再说吧"></textarea>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <span>参考卡片数 k=</span><input id="dk" type="number" value="3" style="width:70px">
+    <button id="btn_decode">解码</button>
+  </div>
+  <div id="decode_out"></div>
+</div>
+
+<h2>② 检索 top-k（相关性打分）</h2>
+<div class="card">
+  <div class="row">
+    <input id="rq" placeholder="输入一句话">
+    <span>k=</span><input id="rk" type="number" value="3" style="width:70px">
+    <button id="btn_retrieve" class="ghost">检索</button>
+  </div>
+  <div id="retrieve_out"></div>
+</div>
+
+<h2>③ 语料浏览 / 筛选</h2>
+<div class="card">
+  <div class="row">
+    <input id="fq" placeholder="全文搜索">
+    <select id="fsc"></select>
+    <select id="fdev"></select>
+    <select id="fts"></select>
+    <select id="fsrc"></select>
+  </div>
+  <div class="row">
+    <button id="btn_search" class="ghost">筛选</button>
+    <button id="btn_reset" class="ghost">重置</button>
+    <span id="corpus_count" class="dim"></span>
+    <button id="btn_prev" class="ghost">上一页</button>
+    <span id="pageinfo" class="dim"></span>
+    <button id="btn_next" class="ghost">下一页</button>
+  </div>
+  <div style="max-height:420px;overflow:auto" id="tblwrap"><table id="corpus_tbl"></table></div>
+  <div id="detail"></div>
+</div>
+
+<h2>④ 统计</h2>
+<div class="card"><div id="stats"></div></div>
+
+<h2>⑤ 一键校验（verify_v3）</h2>
+<div class="card">
+  <button id="btn_verify" class="ghost">运行校验</button>
+  <div id="verify_out"></div>
+</div>
+
+<p class="dim">提示：①② 需要本机 .env 已配置模型密钥；未配置时会返回 503 提示。③④⑤ 不依赖模型。</p>
+</div>
+
+<script>
+var api = function(path, opt){ return fetch(path, opt).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); }); };
+var esc = function(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",""":"&quot;","'":"&#39;"}[c]; }); };
+var DIALOG_LIMIT = null;
+
+function fillSelects(m){
+  function fill(id, arr, ph, val){
+    var s=document.getElementById(id); var h='<option value="">全部 ('+(ph)+')</option>';
+    arr.forEach(function(x){ h += '<option value="'+esc(x)+'">'+esc(x)+'</option>'; });
+    s.innerHTML=h; if(val) s.value=val;
+  }
+  fill("fsc", m.scenes, "场景", ""); fill("fdev", m.devices, "device", "");
+  fill("fts", m.target_speakers, "谁说的", ""); fill("fsrc", m.sources, "来源", "");
+}
+
+function renderLLM(m){
+  var h='<b>语料条数</b>: '+m.entries;
+  if(m.llm && m.llm.configured){ h+=' &nbsp; <b>模型</b>: '+esc(m.llm.model)+' <span class="badge ok">已配置密钥</span>'; }
+  else { h+=' <span class="badge no">未配置模型密钥（①② 不可用）</span>'; }
+  document.getElementById("llmbox").innerHTML=h;
+}
+
+function renderDecode(d){
+  if(!d) return;
+  var out=document.getElementById("decode_out");
+  if(d.error){ out.innerHTML='<div class="err">'+esc(d.error)+'</div>'; return; }
+  var r=d.result||{};
+  var h='<div class="msg"><b>解码结果</b><br>'
+    +'字面(literal): '+esc(r.literal)+'<br>'
+    +'意图(intent): '+esc(r.intent)+'<br>'
+    +'情绪(emotion): '+esc(r.emotion)+'<br>'
+    +'替代说法(alternative): '+esc(r.alternative)+'<br>'
+    +'策略(device): '+esc(r.device)+'</div>';
+  if(d.retrieved&&d.retrieved.length){
+    h+='<field-label>参考卡片</field-label><table><tr><th>#</th><th>scene</th><th>target</th><th>device</th><th>score</th></tr>';
+    d.retrieved.forEach(function(t){ h+='<tr><td>'+t.id+'</td><td>'+esc(t.scene)+'</td><td>'+esc(t.target_phrase)+'</td><td>'+esc(t.device)+'</td><td>'+t.score+'</td></tr>'; });
+    h+='</table>';
+  }
+  out.innerHTML=h;
+}
+
+function renderRetrieve(d){
+  if(!d) return;
+  var out=document.getElementById("retrieve_out");
+  if(d.error){ out.innerHTML='<div class="err">'+esc(d.error)+'</div>'; return; }
+  if(!d.top||!d.top.length){ out.innerHTML='<div class="msg">无结果</div>'; return; }
+  var h='<field-label>共对 '+d.total_scored+' 条打分，top-k：</field-label><table><tr><th>#</th><th>score</th><th>scene</th><th>relation</th><th>target</th><th>device</th><th>source</th><th>intent</th></tr>';
+  d.top.forEach(function(t){
+    h+='<tr><td>'+t.id+'</td><td><b>'+t.score+'</b></td><td>'+esc(t.scene)+'</td><td>'+esc(t.relation)+'</td><td>'+esc(t.target_phrase)+'</td><td>'+esc(t.device)+'</td><td>'+esc(t.source)+'</td><td>'+esc((t.decoded||{}).intent)+'</td></tr>';
+  });
+  h+='</table>';
+  out.innerHTML=h;
+}
+
+var page=1, size=20;
+function qs(){ return "?q="+encodeURIComponent(document.getElementById("fq").value)
+  +"&scene="+encodeURIComponent(document.getElementById("fsc").value)
+  +"&device="+encodeURIComponent(document.getElementById("fdev").value)
+  +"&target_speaker="+encodeURIComponent(document.getElementById("fts").value)
+  +"&source="+encodeURIComponent(document.getElementById("fsrc").value)
+  +"&page="+page+"&size="+size; }
+
+function renderCorpus(d){
+  document.getElementById("corpus_count").textContent = "共 "+d.total+" 条";
+  document.getElementById("pageinfo").textContent = "第 "+d.page+"/"+d.pages+" 页";
+  document.getElementById("btn_prev").disabled = d.page<=1;
+  document.getElementById("btn_next").disabled = d.page>=d.pages;
+  var h='<tr><th>#</th><th>scene</th><th>relation</th><th>target_phrase</th><th>谁说的</th><th>device</th><th>source</th><th>intent</th></tr>';
+  d.items.forEach(function(c){ h+='<tr class="crow" data-id="'+c.id+'"><td>'+c.id+'</td><td>'+esc(c.scene)+'</td><td>'+esc(c.relation)+'</td><td>'+esc(c.target_phrase)+'</td><td>'+esc(c.target_speaker)+'</td><td>'+esc(c.device)+'</td><td>'+esc(c.source)+'</td><td>'+esc(c.intent)+'</td></tr>'; });
+  document.getElementById("corpus_tbl").innerHTML=h;
+}
+
+function renderDetail(c){
+  var h='<div class="card"><field-label>#'+c.id+' 详情</field-label>'
+   +'<div class="mono">'+esc(JSON.stringify(c,null,2))+'</div></div>';
+  document.getElementById("detail").innerHTML=h;
+}
+
+function renderStats(s){
+  var h='<div class="row">';
+  Object.keys(s.device).forEach(function(k){ h+='<span class="badge" style="background:#eef;color:#333">'+esc(k)+': '+s.device[k]+'</span>'; });
+  h+='</div><div class="msg" style="margin-top:8px">总计 '+s.entries+' 条；'
+   +'场景类型 '+s.scenes+' 种 / 关系 '+s.relations+' 种 / 核心词 '+s.core_words+' 个；'
+   +'target_speaker: self='+s.target_self+' / other='+s.target_other+'；'
+   +'V2 基线比对: '+(s.v2_baseline_checked?'已做':'跳过')+'</div>';
+  document.getElementById("stats").innerHTML=h;
+}
+
+function renderVerify(v){
+  var out=document.getElementById("verify_out");
+  if(!v) return;
+  var h = v.passed ? '<div class="msg">全部通过（'+v.entries+' 条）</div>'
+                   : '<div class="err">未通过，共 '+v.failures.length+' 项：</div><div class="mono">'+esc(v.failures.join("
+"))+'</div>';
+  out.innerHTML=h;
+}
+
+document.getElementById("btn_decode").onclick=function(){
+  var out=document.getElementById("decode_out"); out.innerHTML='<span class="dim">解码中（先对所有语料打分，然后用模型解码，可能要等一会）…</span>';
+  api("/api/decode",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:document.getElementById("dq").value,k:+document.getElementById("dk").value})})
+    .then(function(r){ if(r.ok) renderDecode(r.j); else { out.innerHTML='<div class="err">'+esc(r.j.detail||"请求失败")+'</div>'; } });
+};
+document.getElementById("btn_retrieve").onclick=function(){
+  var out=document.getElementById("retrieve_out"); out.innerHTML='<span class="dim">打分会遍历全部语料并发调用模型，请稍候…</span>';
+  api("/api/retrieve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:document.getElementById("rq").value,k:+document.getElementById("rk").value})})
+    .then(function(r){ if(r.ok) renderRetrieve(r.j); else { out.innerHTML='<div class="err">'+esc(r.j.detail||"请求失败")+'</div>'; } });
+};
+function loadCorpus(){ api("/api/corpus"+qs()).then(function(r){ if(r.ok) renderCorpus(r.j); }); }
+document.getElementById("btn_search").onclick=function(){ page=1; loadCorpus(); };
+document.getElementById("btn_reset").onclick=function(){ ["fq","fsc","fdev","fts","fsrc"].forEach(function(i){document.getElementById(i).value="";}); page=1; loadCorpus(); };
+document.getElementById("btn_prev").onclick=function(){ if(page>1){page--;loadCorpus();} };
+document.getElementById("btn_next").onclick=function(){ page++; loadCorpus(); };
+document.getElementById("corpus_tbl").addEventListener("click", function(e){
+  var tr=e.target.closest("tr"); if(tr&&tr.dataset&&tr.dataset.id) api("/api/corpus/"+tr.dataset.id).then(function(r){ if(r.ok) renderDetail(r.j); });
+});
+document.getElementById("btn_verify").onclick=function(){ api("/api/verify").then(function(r){ if(r.ok) renderVerify(r.j); }); };
+
+// init
+api("/api/meta").then(function(r){ if(r.ok){ renderLLM(r.j); fillSelects(r.j); } });
+loadCorpus();
+api("/api/stats").then(function(r){ if(r.ok) renderStats(r.j); });
+api("/api/verify").then(function(r){ if(r.ok) renderVerify(r.j); });
+</script>
+</body>
+</html>
