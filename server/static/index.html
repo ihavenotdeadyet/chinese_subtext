@@ -93,7 +93,17 @@ field-label{font-size:12px;color:#656d76;display:block;margin-top:4px}
 
 <script>
 var api = function(path, opt){ return fetch(path, opt).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); }); };
-var esc = function(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",""":"&quot;","'":"&#39;"}[c]; }); };
+var esc = function(s){
+  s = String(s==null?"":s);
+  return s.replace(/[&<>"']/g, function(c){
+    if(c==='&') return '&amp;';
+    if(c==='<') return '&lt;';
+    if(c==='>') return '&gt;';
+    if(c==='"') return '&quot;';
+    if(c==="'") return '&#39;';
+    return c;
+  });
+};
 var DIALOG_LIMIT = null;
 
 function fillSelects(m){
@@ -183,8 +193,7 @@ function renderVerify(v){
   var out=document.getElementById("verify_out");
   if(!v) return;
   var h = v.passed ? '<div class="msg">全部通过（'+v.entries+' 条）</div>'
-                   : '<div class="err">未通过，共 '+v.failures.length+' 项：</div><div class="mono">'+esc(v.failures.join("
-"))+'</div>';
+                   : '<div class="err">未通过，共 '+v.failures.length+' 项：</div><div class="mono">'+esc(v.failures.join("\n"))+'</div>';
   out.innerHTML=h;
 }
 
