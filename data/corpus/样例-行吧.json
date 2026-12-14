@@ -1,40 +1,20 @@
-{
-  "words": [
-    {
-      "id": "W003",
-      "word": "行吧",
-      "pinyin": "xíng ba",
-      "level": 2,
-      "front_example": { "zh": "行吧，那就这样吧。", "en": "Fine, let's leave it at that.", "source": "宿舍真实对话" },
-      "senses": [
-        { "label_en": "reluctant agreement", "when": "面子上同意，心里不太愿意", "example": "行吧，我去买。", "scene": "朋友/宿舍" },
-        { "label_en": "resigned", "when": "算了，接受现实不再争", "example": "行吧，下次再说。", "scene": "小组" }
-      ],
-      "misread": "常被误以为只是爽快答应",
-      "analogy_en": "Like 'fine' but meaning 'whatever'",
-      "tags": ["朋友", "宿舍"],
-      "status": "draft"
-    }
-  ],
-  "decode_samples": [
-    {
-      "id": "D001",
-      "dialogue": [
-        { "speaker": "A", "text": "今晚吃火锅？" },
-        { "speaker": "B", "text": "行吧。" }
-      ],
-      "target": "行吧",
-      "target_speaker": "B",
-      "scene": "宿舍",
-      "relation": "室友",
-      "intent": "面子上同意，实际不情愿",
-      "intent_direction": "口是心非/勉强",
-      "has_ambiguity": true,
-      "ambiguity_note": "单看无法确定是爽快同意还是勉强，需要语境",
-      "reference": { "literal": "Fine, then.", "emotion": "无奈、勉强", "alternative": "好吧，我帮你带一份。", "device": "false_agreement" },
-      "label1": "桐桐",
-      "label2": null,
-      "status": "草稿"
-    }
-  ]
-}
+[
+  {
+    "id": 148,
+    "scene": "宿舍",
+    "relation": "同宿舍室友",
+    "dialogue": [
+      { "speaker": "对方", "role": "other", "text": "今晚吃火锅？" },
+      { "speaker": "我", "role": "self", "text": "行吧。" }
+    ],
+    "target_phrase": "行吧",
+    "target_speaker": "self",
+    "core_word": "行吧",
+    "literal": "Fine, then.",
+    "intent": "面子上同意，实际并不太情愿。",
+    "emotion": "无奈、勉强、轻微不情愿",
+    "alternative": "行吧，不过我今晚想早点回来，别等到太晚。",
+    "device": "false_agreement",
+    "source": "示例（未入正式库）"
+  }
+]
