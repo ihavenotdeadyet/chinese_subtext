@@ -1,0 +1,20 @@
+[
+  {
+    "id": 148,
+    "scene": "宿舍",
+    "relation": "同宿舍室友",
+    "dialogue": [
+      { "speaker": "对方", "role": "other", "text": "今晚吃火锅？" },
+      { "speaker": "我", "role": "self", "text": "行吧。" }
+    ],
+    "target_phrase": "行吧",
+    "target_speaker": "self",
+    "core_word": "行吧",
+    "literal": "Fine, then.",
+    "intent": "面子上同意，实际并不太情愿。",
+    "emotion": "无奈、勉强、轻微不情愿",
+    "alternative": "行吧，不过我今晚想早点回来，别等到太晚。",
+    "device": "false_agreement",
+    "source": "示例（未入正式库）"
+  }
+]
